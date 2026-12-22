@@ -27,6 +27,20 @@ Details are in `check_scale_pa.sql`; each check has severity, table and a fix hi
 - **C06 `is_active` NULL** on the parent is usually a false alarm (about 90-105 rows are NULL in every env, UAT works with it). Ignore unless the report still fails.
 - Code path: report-manager `NarrativesServiceImpl` (SP `sp_get_reportScales`) and `TINarrativesServiceImpl` (Direct query), repo `DR-report-manager`.
 
+## When the user asks "why does this anomaly break the report / which code part reads it"
+Trace the anomaly into the report-manager code (repo `DR-report-manager`, usually `~/Repos/REPORT_narratives/DR-report-manager`; locate it if the path differs).
+1. Name the anomaly (check id, table, column, bad value).
+2. `grep -rn` the column or field in `src/main/java` (e.g. `labelStatementId`, `parentId`, `getParentId`) and in `scripts/**/StoredProcedures/Rollout/` for the SP versions (use the latest folder).
+3. Follow the data: SP/query -> service -> DTO -> where it is consumed. Entry points seen so far:
+   - `sp_get_reportScales` (`scripts/16_R.6.0/.../sp_get_reportScales.sql`): joins `report_scales` to `scales` by scale_tag and group_type, walks up parents, `order by code`.
+   - `ReportScalesRepository.getReportScalesByScaleTagsAndGroupTypesDirect` + `ReportScalesServiceImpl.fetchParentScalesForDTO` (Direct path, used by `TINarrativesServiceImpl`).
+   - `NarrativesServiceImpl`: `getUniversalScaleNarratives` (SP path), `getSubScalesV3` (about L893-967; childless `parent_id` NULL row hits `firstReportScaleChild.get(0)` about L913-915), `getNarrativesMapByStatementIdsLocaleAndRole`, `getCustomNarrative` (returns null when no narrative).
+   - `TINarrativesServiceImpl.getScales` / `getSubScales`: builds `parentReportScales` in a HashMap keyed by scale tag from rows with `parent_id` NULL (a later row overwrites an earlier one), then `subScaleMap.get(...)`; skips a scale when it has no cutoffs.
+   Line numbers drift; find methods by name.
+4. Look for what breaks: unguarded null/`.get(0)`, a `catch (Exception)` that only logs and returns a partial list, HashMap overwrite by scale tag, ordering that changes which row wins, `continue` branches that skip the scale silently.
+5. Answer with file and line, the exact condition, and the effect on the report (scale missing, blank label, wrong text). Say plainly what was read from code and what was verified. Example of a miss: code reading said a null label should not drop the scale, but the user saw it return after fixing the label, so the code path for that was not fully understood.
+6. Tell the user which app log line to search to confirm, e.g. "Exception Occured in getSubScalesV3 class: NarrativesServiceImpl". Also note the TI narratives cache (`TI_NARRATIVES_CACHE_KEY`) can serve stale narrative data after a DB fix.
+
 ## Notes
 - The checker sets the session READ ONLY and only allows SELECT/WITH.
 - `examples/` SQL is specific to scale 309 / parent 570; reuse the pattern, change the ids.
