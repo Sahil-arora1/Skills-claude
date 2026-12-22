@@ -1,0 +1,3 @@
+DB.env
+*.env
+__pycache__/
