@@ -24,5 +24,5 @@ A ticket context file (`/home/sahil-1/Repos/TI/context/REPORT-xxxx.md`) OR a com
    - Backend: add Go table tests for changed helpers/usecases.
      `cd ti_passport_backend && GOMAXPROCS=2 GOMEMLIMIT=1GiB go test ./app/<pkg>/...`
    - A new test must fail without the fix when feasible (prove it catches the bug).
-4. **Browser UI test.** Follow `ui_smoke.md`: start the dev server, drive Chrome through the ticket's manual QA checklist and the risk list, screenshot each scenario, read console/network errors, then kill the server by PID.
+4. **Browser UI test (directly on https://dev.shl.zone:6006).** Follow `ui_smoke.md`. `npm run dev:qa` reuses the user's logged-in TI QA session in Chrome (cookies on `.shl.zone`), so first ask: group check -> ask the `groupId`; passport check -> ask the `PassportAttribute`; plus any other scenario input. Build the dev.shl.zone URL from the answers, start the server, drive Chrome through the ticket's manual QA checklist and the risk list, screenshot each scenario, read console/network errors, then kill the server by PID. If no QA session is logged in, stop and ask the user to log in.
 5. **Report.** Append to the context file: tests added, commands + results, UI scenarios pass/fail with screenshot paths, new vs pre-existing failures, remaining risks, not-tested list. Give the user a short summary (bullets).
