@@ -9,13 +9,18 @@ description: Diagnose a report scale (scale_tag) and product_association_id (PA)
 Scale tag (e.g. `VITDR_SCORE`), PA (0 = default), optional company code, and the envs involved. If missing, ask once.
 
 ## Steps
-1. Run the checker on every env, working one (UAT) and failing ones first:
+1. Compare all envs in one go (checks matrix, plus a diff of the scale's `report_scales` rows and parent narratives against the working env):
+   `python3 compare_envs.py --scale <TAG> --pa <PA> [--ref UAT] [--envs UAT,US,EU,AU,QA] [--company X]`
+   Read the diff first: rows `+ only in <env>` / `- missing in <env>` show exactly what differs from the working env.
+   For one env in detail (full rows and fix hints):
    `python3 check_scale_pa.py --env <US|EU|AU|UAT|QA> --scale <TAG> --pa <PA> [--company X] [--rows N] [--env-file path/to/DB.env]`
    The DB.env path can also come from the `DB_ENV_FILE` variable. It needs `<ENV>_HOST_RM`, `USERNAME_RM`, `PASSWORD_RM`. Never copy credentials into this repo.
 2. Compare results across envs. Checks that fail only in the broken envs are the lead.
 3. Confirm with direct SELECTs (never writes): compare `report_scales` rows for the scale (`scale_id`) and its parent, and the `narratives` rows for the parent's label/description statement ids (locale 2 = en_US, PA).
-4. Give the user SQL to run themselves. Use `LIMIT` on UPDATEs, preview and backup first. Do not run writes.
-5. Re-run the checker after the user applies the fix and report what is left.
+4. Generate the fix SQL for each broken env (prints only, with preview, backup, `LIMIT` and the real ids):
+   `python3 suggest_fix.py --env <ENV> --scale <TAG> --pa <PA> [--ref UAT]`
+   It covers orphan children (C04), a parent whose label/description has no narrative (C07, repoints to the reference env's statements when they have a narrative here) and stray duplicate parents. Anything it cannot fix is listed under "NOT auto-fixable". Review it, then give it to the user to run. Never run writes yourself.
+5. Re-run `compare_envs.py` after the user applies the fix and report what is left. A leftover C06 (`is_active` NULL) alone is expected.
 
 ## Checks (C01-C22, tables: scales, report_scales, report_scales_cutoff, narratives)
 Details are in `check_scale_pa.sql`; each check has severity, table and a fix hint.
